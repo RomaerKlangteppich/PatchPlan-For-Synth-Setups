@@ -343,14 +343,18 @@ const RAW=[
 function expandLabels(s){const out=[];for(const part of s.split(',')){const m=part.match(/#(\d+)-(\d+)/);if(m){for(let i=+m[1];i<=+m[2];i++)out.push(part.replace(m[0],i))}else out.push(part)}return out.map(x=>x.trim()).filter(Boolean)}
 function parsePorts(spec){const ps=[];for(const g of spec.split('|')){const m=g.match(/^([A-Z][A-Z0-9])([iotb])(\*?):(.*)$/);if(!m)continue;for(const l of expandLabels(m[4]))ps.push({id:uid(),label:l,c:m[1],dir:m[2],trs:!!m[3]})}return ps}
 const BLIB=RAW.map(r=>({maker:r[0],name:r[1],w:r[2],d:r[3],h:r[4],ru:r[5],spec:r[6],dom:r[7],note:r[8]||''}));
-const UKEY='patchplan-lib-v1';let ULIB=[];try{ULIB=JSON.parse(localStorage.getItem(UKEY)||'[]')||[]}catch(e){ULIB=[]}
+/* Migrate data saved by the former German version */
+const DE_NAMES={"Kompaktmixer 4× Stereo": "Compact mixer 4× stereo", "Mini-Mixer 4× Stereo 3,5 mm": "Mini mixer 4× stereo 3.5 mm", "MIDI Thru-Box 1→5": "MIDI thru box 1→5", "Audio-Interface 8×8 (1 HE)": "Audio interface 8×8 (1U)", "Audio-Interface 2×2 (Desktop)": "Audio interface 2×2 (desktop)", "Patchbay 24 Punkte (1 HE)": "Patchbay 24 points (1U)", "Rack-Expander (1 HE)": "Rack expander (1U)", "Rack-Effekt Stereo (1 HE)": "Rack effect stereo (1U)", "Kopfhörerverstärker 4× (1 HE)": "Headphone amp 4× (1U)", "Effektpedal Stereo": "Effect pedal stereo", "Netzwerk-Switch 8 Port": "Network switch 8 port", "Aktive Monitore (Paar)": "Active monitors (pair)"},DE_LABELS=[["Kopfhörer", "Headphones"], ["USB (Typ ?)", "USB (type ?)"], ["(Typ A)", "(Type A)"], ["(Typ B)", "(Type B)"], ["(Strom)", "(power)"], ["(Speicher/Controller)", "(storage/controller)"], ["(Speicher)", "(storage)"], ["Line/Gitarre In", "Line/Guitar In"], ["(Kombi)", "(combo)"], ["(vorne)", "(front)"], ["Metronom Out", "Metronome Out"], ["Einzel-Out", "Indiv. Out"], ["Oben ", "Top "], ["Unten ", "Bottom "]];
+function deFix(d){if(!d||typeof d!=='object')return d;if(d.maker==='Generisch')d.maker='Generic';if(d.maker==='Generic'&&DE_NAMES[d.name])d.name=DE_NAMES[d.name];if(Array.isArray(d.ports))d.ports.forEach(p=>{if(p&&typeof p.label==='string')DE_LABELS.forEach(([a,b])=>{p.label=p.label.split(a).join(b)})});return d}
+function deFixProject(o){const LN={'Live-Case':'Live case','Livecase':'Live case','Studiotisch':'Studio desk','Synthregal':'Synth shelf','Rack 12 HE':'Rack 12U','Unten (unter dem Zwischenboden)':'Bottom (under the false floor)','Oben':'Top','Tischplatte':'Desktop','Aufsatz':'Riser','Boden 1':'Shelf 1','Boden 2':'Shelf 2'};if(o&&Array.isArray(o.devices)){o.devices.forEach(deFix);if(o.name==='Beispiel: DAWless Live-Case')o.name='Example: DAWless live case';else if(o.name==='Neues Projekt')o.name='New project';if(Array.isArray(o.locations))o.locations.forEach(L=>{if(!L)return;if(LN[L.name])L.name=LN[L.name];if(Array.isArray(L.layers))L.layers.forEach(y=>{if(y&&LN[y.name])y.name=LN[y.name]})})}return o}
+const UKEY='patchplan-lib-v1';let ULIB=[];try{ULIB=JSON.parse(localStorage.getItem(UKEY)||'[]')||[];ULIB.forEach(deFix)}catch(e){ULIB=[]}
 let LIB=[];
 let MLIB=[],isOwner=false,dbh=null;
 function buildLib(){const key=l=>norm(l.maker+l.name);const uk=new Set(ULIB.map(key)),mk=new Set(MLIB.map(key)),bk=new Set(BLIB.map(key));
  LIB=[...ULIB.map(u=>Object.assign({},u,{user:true,over:mk.has(key(u))||bk.has(key(u))})),
   ...MLIB.filter(m=>!uk.has(key(m))).map(m=>Object.assign({},m,{master:true,over:bk.has(key(m))})),
   ...BLIB.filter(b=>!uk.has(key(b))&&!mk.has(key(b)))];LIB.forEach((l,i)=>l.lib=i)}
-function cleanLibEntry(x,id){if(!x||typeof x.name!=='string')return null;return{uid:String(id||x.uid||uid()),maker:String(x.maker||'').slice(0,80),name:x.name.slice(0,80),w:num(x.w,200),d:num(x.d,150),h:num(x.h,50),ru:Math.max(0,Math.round(num(x.ru,0))),dom:String(x.dom||'').slice(0,80),note:String(x.note||'').slice(0,400),
+function cleanLibEntry(x,id){if(!x||typeof x.name!=='string')return null;deFix(x);return{uid:String(id||x.uid||uid()),maker:String(x.maker||'').slice(0,80),name:x.name.slice(0,80),w:num(x.w,200),d:num(x.d,150),h:num(x.h,50),ru:Math.max(0,Math.round(num(x.ru,0))),dom:String(x.dom||'').slice(0,80),note:String(x.note||'').slice(0,400),
  img:typeof x.img==='string'&&/^data:image\/(png|jpe?g|webp|gif);base64,/.test(x.img)?x.img:null,
  ports:Array.isArray(x.ports)?x.ports.filter(p=>p&&CONN[p.c]).slice(0,200).map(p=>({label:String(p.label||'').slice(0,40),c:p.c,dir:DIRS[p.dir]?p.dir:'b',trs:!!p.trs,side:['b','f','l','r','t'].includes(p.side)?p.side:'b'})):parsePorts(String(x.spec||''))}}
 async function masterSave(e){if(!dbh)throw new Error('no connection');await dbh.collection('master').doc(e.uid).set(cleanLibEntry(e,e.uid))}
@@ -1020,7 +1024,7 @@ function wizard(){const box=document.createElement('div');box.className='modal';
   curLoc=P.locations[0].id;curLayer=null;selDev=selCab=null;pathRows=null;proposal=null;
   match().forEach(x=>{if(x.h)addDev(x.h,true);else{const tt=x.line.split(/\s+/);addDev({maker:tt.length>1?tt[0]:'',name:tt.length>1?tt.slice(1).join(' '):tt[0],w:200,d:150,h:50,spec:''},true)}});
   autoGraph(P);box.remove();location.hash='devices';setTab('devices');store();toast('Project created')};q('#wn').select()}
-function loadObj(o){gcam=null;if(!o||!Array.isArray(o.devices)||!Array.isArray(o.locations)||!Array.isArray(o.cables))throw new Error('not a PatchPlan file');o.colors=o.colors||{};o.devices.forEach(d=>{d.ports=d.ports||[];if(d.img&&!/^data:image\/(png|jpe?g|webp|gif);base64,/.test(d.img))d.img=null});commit();P=o;curLoc=null;curLayer=null;selDev=selCab=null;proposal=null;pathRows=null;changed();toast('Project loaded: '+P.name)}
+function loadObj(o){gcam=null;if(!o||!Array.isArray(o.devices)||!Array.isArray(o.locations)||!Array.isArray(o.cables))throw new Error('not a PatchPlan file');deFixProject(o);o.colors=o.colors||{};o.devices.forEach(d=>{d.ports=d.ports||[];if(d.img&&!/^data:image\/(png|jpe?g|webp|gif);base64,/.test(d.img))d.img=null});commit();P=o;curLoc=null;curLayer=null;selDev=selCab=null;proposal=null;pathRows=null;changed();toast('Project loaded: '+P.name)}
 
 /* ---------- Start ---------- */
 $('#tabs').onclick=e=>{const a=e.target.closest('a');if(!a)return;e.preventDefault();location.hash=a.dataset.t;setTab(a.dataset.t)};
@@ -1036,7 +1040,7 @@ document.addEventListener('dragover',e=>e.preventDefault());
 document.addEventListener('drop',e=>{const f=e.dataTransfer&&e.dataTransfer.files[0];if(!f||!/json/i.test(f.type+f.name))return;e.preventDefault();f.text().then(t=>{try{loadObj(JSON.parse(t))}catch(err){toast('File not readable')}})});
 let dlP=Promise.resolve(null);
 function start(data){let saved=null;try{saved=JSON.parse(localStorage.getItem(SKEY)||'null')}catch(e){}
- P=(data&&data.devices&&data)||(saved&&saved.devices&&saved)||sample();P.colors=P.colors||{};
+ P=deFixProject((data&&data.devices&&data)||(saved&&saved.devices&&saved)||sample());P.colors=P.colors||{};
  const h=location.hash.slice(1);tab=['devices','layout','wiring','library','signal','export'].includes(h)?h:'layout';setTab(tab)}
 window.claude?.hot?.snapshot?.(()=>P);
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??null);
